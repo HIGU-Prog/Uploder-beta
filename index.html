@@ -1,0 +1,3482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+  <!-- ========================================================= -->
+  <!--  SINGLE-FILE UPLOADER + PREVIEW + IMAGE EDITOR (NO TABS)  -->
+  <!--  - One page, two views: Uploader + Editor                 -->
+  <!--  - i18n with flags (EN/UA/ES/DE/PL/BG)                     -->
+  <!--  - File list: Edit / Preview / Download / Remove          -->
+  <!--  - Editor: Move/Pan + Zoom, Draw, Highlight, Text, Crop   -->
+  <!--            Rotate, Flip H/V, Undo/Redo, Reset, Export      -->
+  <!--  - Designed to be smooth (requestAnimationFrame renderer)  -->
+  <!-- ========================================================= -->
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Uploader + Editor (Single File)</title>
+
+  <style>
+
+    /* ========================================================= */
+    /*                      DESIGN TOKENS                        */
+    /* ========================================================= */
+
+    :root
+    {
+      --bg0: #070b18;
+      --bg1: #0b1020;
+      --bg2: #0f1834;
+
+      --glass: rgba(255,255,255,0.06);
+      --glass2: rgba(255,255,255,0.08);
+
+      --border: rgba(255,255,255,0.12);
+      --border2: rgba(255,255,255,0.18);
+
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.62);
+
+      --accent: rgba(85,205,255,1);
+      --accent2: rgba(30,120,255,1);
+
+      --danger: rgba(255,90,90,1);
+      --ok: rgba(80, 220, 170, 1);
+
+      --shadow: 0 18px 60px rgba(0,0,0,0.35);
+      --shadow2: 0 30px 90px rgba(0,0,0,0.55);
+
+      --r12: 12px;
+      --r14: 14px;
+      --r16: 16px;
+      --r18: 18px;
+      --r22: 22px;
+      --r24: 24px;
+
+      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial,
+              "Apple Color Emoji","Segoe UI Emoji";
+
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      --btnPadY: 10px;
+      --btnPadX: 12px;
+    }
+
+    /* ========================================================= */
+    /*                         GLOBAL                            */
+    /* ========================================================= */
+
+    *
+    {
+      box-sizing: border-box;
+    }
+
+    html,
+    body
+    {
+      height: 100%;
+    }
+
+    body
+    {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(900px 650px at 16% 12%, rgba(30,120,255,0.22), transparent 60%),
+        radial-gradient(900px 650px at 82% 78%, rgba(85,205,255,0.18), transparent 60%),
+        radial-gradient(700px 520px at 55% 45%, rgba(255,255,255,0.05), transparent 65%),
+        linear-gradient(180deg, var(--bg0), var(--bg1) 35%, var(--bg2));
+      overflow-x: hidden;
+    }
+
+    a
+    {
+      color: inherit;
+    }
+
+    .hidden
+    {
+      display: none !important;
+    }
+
+    .wrap
+    {
+      width: min(1180px, 100%);
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* ========================================================= */
+    /*                TOP-RIGHT LANGUAGE SWITCHER                */
+    /* ========================================================= */
+
+    .langSwitch
+    {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 9999;
+
+      display: flex;
+      gap: 10px;
+
+      padding: 10px;
+
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 18px;
+
+      backdrop-filter: blur(12px);
+      box-shadow: var(--shadow);
+    }
+
+    .langBtn
+    {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      padding: 10px 14px;
+
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+
+      font-weight: 900;
+      font-size: 14px;
+
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+    }
+
+    .langBtn:hover
+    {
+      transform: translateY(-1px);
+      background: rgba(255,255,255,0.10);
+      border-color: rgba(255,255,255,0.22);
+    }
+
+    .langBtn.active
+    {
+      border-color: rgba(85,205,255,0.70);
+      background: linear-gradient(135deg, rgba(85,205,255,0.18), rgba(30,120,255,0.12));
+    }
+
+    .langFlag
+    {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .langCode
+    {
+      font-size: 12px;
+      opacity: 0.85;
+      letter-spacing: 0.6px;
+      font-family: var(--mono);
+    }
+
+    /* ========================================================= */
+    /*                       HEADER BAR                          */
+    /* ========================================================= */
+
+    .header
+    {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 16px;
+
+      border-radius: var(--r18);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.10);
+
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .brand
+    {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brandIcon
+    {
+      width: 44px;
+      height: 44px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .brandText
+    {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .brandTitle
+    {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 1000;
+      letter-spacing: 0.2px;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brandSub
+    {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .headerRight
+    {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    /* ========================================================= */
+    /*                         BUTTONS                           */
+    /* ========================================================= */
+
+    .btn
+    {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+
+      padding: var(--btnPadY) var(--btnPadX);
+      border-radius: 12px;
+
+      cursor: pointer;
+      user-select: none;
+
+      font-weight: 900;
+      font-size: 13px;
+
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+      backdrop-filter: blur(10px);
+    }
+
+    .btn:hover
+    {
+      transform: translateY(-1px);
+      background: rgba(255,255,255,0.10);
+      border-color: rgba(255,255,255,0.22);
+    }
+
+    .btn:active
+    {
+      transform: translateY(0px);
+    }
+
+    .btnPrimary
+    {
+      border-color: rgba(85,205,255,0.45);
+      background: linear-gradient(135deg, rgba(85,205,255,0.18), rgba(30,120,255,0.10));
+    }
+
+    .btnDanger
+    {
+      border-color: rgba(255,90,90,0.40);
+      background: rgba(255,90,90,0.12);
+    }
+
+    .btnGhost
+    {
+      background: rgba(255,255,255,0.04);
+      border-color: rgba(255,255,255,0.10);
+    }
+
+    .btnTiny
+    {
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      gap: 8px;
+    }
+
+    .btnIcon
+    {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+    }
+
+    /* ========================================================= */
+    /*                       MAIN GRID                           */
+    /* ========================================================= */
+
+    .grid
+    {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+
+    @media (min-width: 980px)
+    {
+      .grid
+      {
+        grid-template-columns: 1fr 420px;
+        align-items: start;
+      }
+    }
+
+    /* ========================================================= */
+    /*                         DROPZONE                          */
+    /* ========================================================= */
+
+    .dropzone
+    {
+      border-radius: var(--r24);
+      border: 3px dashed rgba(85,205,255,0.85);
+
+      background:
+        linear-gradient(135deg, rgba(85,205,255,0.14), rgba(30,120,255,0.10)),
+        rgba(255,255,255,0.04);
+
+      box-shadow: var(--shadow2);
+
+      height: 420px;
+      display: grid;
+      place-items: center;
+
+      cursor: pointer;
+      user-select: none;
+
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .dropzone:hover
+    {
+      transform: translateY(-2px);
+      border-color: rgba(85,205,255,0.98);
+      background:
+        linear-gradient(135deg, rgba(85,205,255,0.18), rgba(30,120,255,0.12)),
+        rgba(255,255,255,0.05);
+    }
+
+    .dropzone.dragover
+    {
+      border-color: rgba(255,255,255,0.95);
+      background:
+        linear-gradient(135deg, rgba(85,205,255,0.24), rgba(30,120,255,0.18)),
+        rgba(255,255,255,0.06);
+      transform: scale(1.01);
+    }
+
+    .dropInner
+    {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 28px;
+    }
+
+    .dropIcon
+    {
+      width: 94px;
+      height: 94px;
+      border-radius: 26px;
+      display: grid;
+      place-items: center;
+
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.10);
+      backdrop-filter: blur(10px);
+    }
+
+    .dropTitle
+    {
+      font-size: 22px;
+      font-weight: 1000;
+      letter-spacing: 0.2px;
+      margin: 0;
+    }
+
+    .dropTitleSmall
+    {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .fileInput
+    {
+      display: none;
+    }
+
+    /* ========================================================= */
+    /*                         PANEL                             */
+    /* ========================================================= */
+
+    .panel
+    {
+      border-radius: var(--r18);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      backdrop-filter: blur(12px);
+    }
+
+    .panelHead
+    {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .panelHeadLeft
+    {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .panelTitle
+    {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 1000;
+      letter-spacing: 0.2px;
+    }
+
+    .panelSub
+    {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    .panelBody
+    {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .empty
+    {
+      padding: 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* ========================================================= */
+    /*                         FILE ROW                          */
+    /* ========================================================= */
+
+    .fileRow
+    {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .fileRow:last-child
+    {
+      border-bottom: none;
+    }
+
+    .fileLeft
+    {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .fileName
+    {
+      font-size: 13px;
+      font-weight: 1000;
+
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fileMeta
+    {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .fileActions
+    {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .previewArea
+    {
+      margin-top: 10px;
+      display: none;
+    }
+
+    .previewArea.open
+    {
+      display: block;
+    }
+
+    .previewBox
+    {
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(0,0,0,0.18);
+      padding: 10px;
+      overflow: hidden;
+      max-width: 100%;
+    }
+
+    .previewBox img
+    {
+      max-width: 100%;
+      height: auto;
+      border-radius: 10px;
+      display: block;
+    }
+
+    .previewBox video,
+    .previewBox audio
+    {
+      width: 100%;
+      display: block;
+    }
+
+    .previewBox iframe
+    {
+      width: 100%;
+      height: 520px;
+      border: 0;
+      border-radius: 10px;
+      background: #111;
+      display: block;
+    }
+
+    .previewBox pre
+    {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 12px;
+      color: rgba(255,255,255,0.85);
+      line-height: 1.5;
+      font-family: var(--mono);
+    }
+
+    /* ========================================================= */
+    /*                        EDITOR VIEW                        */
+    /* ========================================================= */
+
+    .editorView
+    {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px)
+    {
+      .editorView
+      {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .editorSidebar
+    {
+      border-radius: var(--r18);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      overflow: hidden;
+    }
+
+    .editorSidebarHead
+    {
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .editorSidebarTitle
+    {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 1000;
+    }
+
+    .editorSidebarSub
+    {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .editorSidebarBody
+    {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .toolGrid
+    {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .toolBtn.active
+    {
+      border-color: rgba(85,205,255,0.70);
+      background: linear-gradient(135deg, rgba(85,205,255,0.20), rgba(30,120,255,0.10));
+    }
+
+    .controlGroup
+    {
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.04);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .controlTitle
+    {
+      font-size: 12px;
+      font-weight: 1000;
+      color: rgba(255,255,255,0.86);
+      margin: 0;
+      letter-spacing: 0.2px;
+    }
+
+    .row
+    {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    label
+    {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    input[type="range"]
+    {
+      width: 100%;
+    }
+
+    input[type="color"]
+    {
+      width: 46px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    input[type="text"]
+    {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.05);
+      color: var(--text);
+      outline: none;
+      font-weight: 900;
+      font-size: 13px;
+    }
+
+    .hint
+    {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .editorStage
+    {
+      border-radius: var(--r18);
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: var(--shadow2);
+      backdrop-filter: blur(10px);
+      overflow: hidden;
+
+      display: flex;
+      flex-direction: column;
+      min-height: 640px;
+    }
+
+    .stageTop
+    {
+      padding: 12px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-wrap: wrap;
+    }
+
+    .stageTopLeft
+    {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .stageTopRight
+    {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .stageCanvasWrap
+    {
+      position: relative;
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      overflow: hidden;
+    }
+
+    .canvasSurface
+    {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 540px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    canvas
+    {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 14px;
+      background: rgba(0,0,0,0.10);
+      image-rendering: auto;
+    }
+
+    .toast
+    {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: rgba(255,255,255,0.92);
+
+      padding: 10px 14px;
+      border-radius: 14px;
+
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+
+      font-weight: 900;
+      font-size: 12px;
+
+      display: none;
+      z-index: 99999;
+    }
+
+    /* ========================================================= */
+    /*                    SMALL UTILITY TEXT                     */
+    /* ========================================================= */
+
+    .kbd
+    {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.84);
+    }
+
+    .pill
+    {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05);
+      font-size: 12px;
+      font-weight: 900;
+      color: rgba(255,255,255,0.82);
+    }
+
+    .pillDot
+    {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(80,220,170,0.12);
+    }
+
+  </style>
+
+</head>
+<body>
+
+  <!-- ========================================================= -->
+  <!--                 LANGUAGE SWITCHER (FLAGS)                 -->
+  <!-- ========================================================= -->
+
+  <div class="langSwitch" aria-label="Language switcher">
+
+    <div class="langBtn" data-lang="en" title="English">
+      <span class="langFlag">🇺🇸</span>
+      <span class="langCode">EN</span>
+    </div>
+
+    <div class="langBtn" data-lang="uk" title="Українська">
+      <span class="langFlag">🇺🇦</span>
+      <span class="langCode">UA</span>
+    </div>
+
+    <div class="langBtn" data-lang="es" title="Español">
+      <span class="langFlag">🇪🇸</span>
+      <span class="langCode">ES</span>
+    </div>
+
+    <div class="langBtn" data-lang="de" title="Deutsch">
+      <span class="langFlag">🇩🇪</span>
+      <span class="langCode">DE</span>
+    </div>
+
+    <div class="langBtn" data-lang="pl" title="Polski">
+      <span class="langFlag">🇵🇱</span>
+      <span class="langCode">PL</span>
+    </div>
+
+    <div class="langBtn" data-lang="bg" title="Български">
+      <span class="langFlag">🇧🇬</span>
+      <span class="langCode">BG</span>
+    </div>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!--                           APP                             -->
+  <!-- ========================================================= -->
+
+  <div class="wrap">
+
+    <!-- =========================== HEADER ============================ -->
+
+    <div class="header">
+
+      <div class="brand">
+
+        <div class="brandIcon" aria-hidden="true">
+
+          <!-- app icon -->
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M12 16V4" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            <path d="M7 9l5-5 5 5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+
+        </div>
+
+        <div class="brandText">
+          <h1 class="brandTitle" data-i18n="appTitle">Uploader</h1>
+          <p class="brandSub" data-i18n="appSub">Upload, preview, edit images — all in one file.</p>
+        </div>
+
+      </div>
+
+      <div class="headerRight">
+
+        <span class="pill" title="Single file mode">
+          <span class="pillDot"></span>
+          <span data-i18n="pillSingle">Single-file</span>
+        </span>
+
+        <button class="btn btnGhost" id="btnAbout">
+          <span class="btnIcon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+              <path d="M12 17v-6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+              <path d="M12 8h.01" stroke="white" stroke-width="3" stroke-linecap="round"/>
+              <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke="white" stroke-width="2"/>
+            </svg>
+          </span>
+          <span data-i18n="about">About</span>
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- ========================= UPLOADER VIEW ========================= -->
+
+    <section id="viewUploader">
+
+      <div class="grid">
+
+        <!-- Left: Dropzone -->
+        <div class="dropzone" id="dropzone" role="button" aria-label="Upload">
+          <input class="fileInput" id="fileInput" type="file" multiple />
+
+          <div class="dropInner">
+            <div class="dropIcon" aria-hidden="true">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none">
+                <path d="M12 16V4" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                <path d="M7 9l5-5 5 5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="white" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+
+            <h2 class="dropTitle" data-i18n="uploadTitle">Upload files</h2>
+
+            <p class="dropTitleSmall" data-i18n="uploadHint">
+              Click the zone or drop files here.
+            </p>
+          </div>
+
+        </div>
+
+        <!-- Right: Files panel -->
+        <div class="panel">
+
+          <div class="panelHead">
+
+            <div class="panelHeadLeft">
+              <h3 class="panelTitle" data-i18n="filesTitle">Uploaded files</h3>
+              <p class="panelSub" id="filesSummary"></p>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+              <button class="btn btnPrimary" id="btnAdd">
+                <span class="btnIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M12 5v14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M5 12h14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span data-i18n="add">Add</span>
+              </button>
+
+              <button class="btn btnDanger" id="btnClear">
+                <span class="btnIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M6 7h12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M10 11v6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M14 11v6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M9 7l1-2h4l1 2" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M7 7l1 14h8l1-14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span data-i18n="clear">Clear</span>
+              </button>
+            </div>
+
+          </div>
+
+          <div class="panelBody" id="fileList">
+            <div class="empty" id="emptyState" data-i18n="empty">No files</div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ========================= EDITOR VIEW ========================= -->
+
+    <section id="viewEditor" class="hidden">
+
+      <div class="editorView">
+
+        <!-- Sidebar -->
+        <aside class="editorSidebar">
+
+          <div class="editorSidebarHead">
+            <h3 class="editorSidebarTitle" data-i18n="editorTitle">Editor</h3>
+            <p class="editorSidebarSub" id="editorFileName">—</p>
+          </div>
+
+          <div class="editorSidebarBody">
+
+            <!-- Tools -->
+            <div class="controlGroup">
+              <p class="controlTitle" data-i18n="tools">Tools</p>
+
+              <div class="toolGrid">
+
+                <button class="btn toolBtn btnTiny active" id="toolMove">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M12 2v20" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M2 12h20" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M12 2l-2 2M12 2l2 2" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M12 22l-2-2M12 22l2-2" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M2 12l2-2M2 12l2 2" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M22 12l-2-2M22 12l-2 2" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="move">Move</span>
+                </button>
+
+                <button class="btn toolBtn btnTiny" id="toolDraw">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M12 20h9" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M16.5 3.5l4 4L8 20H4v-4L16.5 3.5Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="draw">Draw</span>
+                </button>
+
+                <button class="btn toolBtn btnTiny" id="toolHighlight">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M4 20h16" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M6 16l6-12 6 12H6Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="highlight">Highlight</span>
+                </button>
+
+                <button class="btn toolBtn btnTiny" id="toolText">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M4 6V4h16v2" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M10 20h4" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M12 4v16" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="text">Text</span>
+                </button>
+
+                <button class="btn toolBtn btnTiny" id="toolCrop">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M6 2v16a2 2 0 0 0 2 2h14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M2 6h16a2 2 0 0 1 2 2v14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="crop">Crop</span>
+                </button>
+
+                <button class="btn toolBtn btnTiny" id="toolPick">
+                  <span class="btnIcon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                      <path d="M14 4l6 6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                      <path d="M8 20l-4 1 1-4 9-9 3 3-9 9Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span data-i18n="select">Select</span>
+                </button>
+
+              </div>
+
+              <div class="hint" id="toolHint">
+                Move: drag to pan. Use wheel to zoom. <span class="kbd">Space</span> = pan.
+              </div>
+
+            </div>
+
+            <!-- Brush & Text -->
+            <div class="controlGroup">
+              <p class="controlTitle" data-i18n="brushText">Brush & Text</p>
+
+              <div class="row">
+                <label>
+                  <span data-i18n="color">Color</span>
+                  <input type="color" id="ctlColor" value="#ffffff" />
+                </label>
+              </div>
+
+              <div class="row">
+                <label>
+                  <span data-i18n="size">Size</span>
+                  <input type="range" id="ctlSize" min="1" max="60" value="10" />
+                </label>
+              </div>
+
+              <div class="row">
+                <label style="gap:8px;">
+                  <span data-i18n="textValue">Text</span>
+                  <input type="text" id="ctlText" placeholder="Type here…" />
+                </label>
+              </div>
+
+              <div class="hint">
+                <span data-i18n="hintTextTool">
+                  Text tool: click to place text. Select tool: click text to move.
+                </span>
+              </div>
+            </div>
+
+            <!-- Transform -->
+            <div class="controlGroup">
+              <p class="controlTitle" data-i18n="transform">Transform</p>
+
+              <div class="row">
+                <button class="btn btnTiny" id="btnRotL">
+                  <span data-i18n="rotL">Rotate -90°</span>
+                </button>
+
+                <button class="btn btnTiny" id="btnRotR">
+                  <span data-i18n="rotR">Rotate +90°</span>
+                </button>
+              </div>
+
+              <div class="row">
+                <button class="btn btnTiny" id="btnFlipH">
+                  <span data-i18n="flipH">Flip H</span>
+                </button>
+
+                <button class="btn btnTiny" id="btnFlipV">
+                  <span data-i18n="flipV">Flip V</span>
+                </button>
+              </div>
+
+              <div class="hint" id="transformHint">
+                <span data-i18n="hintTransform">
+                  Transform affects the base image and all annotations.
+                </span>
+              </div>
+            </div>
+
+            <!-- History -->
+            <div class="controlGroup">
+              <p class="controlTitle" data-i18n="history">History</p>
+
+              <div class="row">
+                <button class="btn btnTiny" id="btnUndo">
+                  <span data-i18n="undo">Undo</span>
+                </button>
+
+                <button class="btn btnTiny" id="btnRedo">
+                  <span data-i18n="redo">Redo</span>
+                </button>
+              </div>
+
+              <div class="hint">
+                <span class="kbd">Ctrl</span> + <span class="kbd">Z</span> /
+                <span class="kbd">Ctrl</span> + <span class="kbd">Y</span>
+              </div>
+            </div>
+
+          </div>
+
+        </aside>
+
+        <!-- Stage -->
+        <div class="editorStage">
+
+          <div class="stageTop">
+
+            <div class="stageTopLeft">
+              <button class="btn btnGhost" id="btnBack">
+                <span class="btnIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M15 6l-6 6 6 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span data-i18n="back">Back</span>
+              </button>
+
+              <span class="pill" id="zoomPill" title="Zoom">
+                <span class="pillDot" style="background: var(--accent); box-shadow: 0 0 0 3px rgba(85,205,255,0.12);"></span>
+                <span id="zoomLabel">100%</span>
+              </span>
+
+              <span class="pill" id="cursorPill" title="Cursor">
+                <span class="pillDot" style="background: rgba(255,255,255,0.85); box-shadow: 0 0 0 3px rgba(255,255,255,0.10);"></span>
+                <span id="cursorLabel">x:0 y:0</span>
+              </span>
+            </div>
+
+            <div class="stageTopRight">
+
+              <button class="btn btnPrimary" id="btnExport">
+                <span class="btnIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M12 3v12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M8 7l4-4 4 4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span data-i18n="export">Export PNG</span>
+              </button>
+
+              <button class="btn btnDanger" id="btnReset">
+                <span class="btnIcon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M3 12a9 9 0 0 1 15.5-6.5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M18 3v6h-6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M21 12a9 9 0 0 1-15.5 6.5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M6 21v-6h6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </span>
+                <span data-i18n="reset">Reset</span>
+              </button>
+
+            </div>
+
+          </div>
+
+          <div class="stageCanvasWrap">
+
+            <div class="canvasSurface" id="surface">
+
+              <canvas id="canvasMain"></canvas>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+
+    /* ========================================================= */
+    /*                         I18N                              */
+    /* ========================================================= */
+
+    const I18N =
+    {
+      en:
+      {
+        appTitle: "Uploader",
+        appSub: "Upload, preview, edit images — all in one file.",
+        pillSingle: "Single-file",
+
+        about: "About",
+
+        uploadTitle: "Upload files",
+        uploadHint: "Click the zone or drop files here.",
+
+        filesTitle: "Uploaded files",
+        add: "Add",
+        clear: "Clear",
+        empty: "No files",
+
+        editorTitle: "Editor",
+
+        tools: "Tools",
+        move: "Move",
+        draw: "Draw",
+        highlight: "Highlight",
+        text: "Text",
+        crop: "Crop",
+        select: "Select",
+
+        brushText: "Brush & Text",
+        color: "Color",
+        size: "Size",
+        textValue: "Text",
+        hintTextTool: "Text tool: click to place text. Select tool: click text to move.",
+
+        transform: "Transform",
+        rotL: "Rotate -90°",
+        rotR: "Rotate +90°",
+        flipH: "Flip H",
+        flipV: "Flip V",
+        hintTransform: "Transform affects the base image and all annotations.",
+
+        history: "History",
+        undo: "Undo",
+        redo: "Redo",
+
+        back: "Back",
+        export: "Export PNG",
+        reset: "Reset",
+
+        edit: "Edit",
+        preview: "Preview",
+        hide: "Hide",
+        download: "Download",
+        remove: "Remove",
+        loading: "Loading…",
+
+        summaryNone: "",
+        summarySome: "{count} file(s), {size} total.",
+
+        notSupportedPreview: "Preview unavailable",
+        previewOnlyHint: "This file type is not previewable here.",
+        aboutText:
+          "Single-file uploader + image editor. No tabs, no storage tricks. " +
+          "Best run via local server (python -m http.server)."
+      },
+
+      uk:
+      {
+        appTitle: "Завантажувач",
+        appSub: "Завантаження, перегляд, редагування — все в одному файлі.",
+        pillSingle: "Один файл",
+
+        about: "Про застосунок",
+
+        uploadTitle: "Завантажити файли",
+        uploadHint: "Клацни по зоні або перетягни файли сюди.",
+
+        filesTitle: "Завантажені файли",
+        add: "Додати",
+        clear: "Очистити",
+        empty: "Файлів немає",
+
+        editorTitle: "Редактор",
+
+        tools: "Інструменти",
+        move: "Рух",
+        draw: "Малювати",
+        highlight: "Маркер",
+        text: "Текст",
+        crop: "Обрізка",
+        select: "Вибір",
+
+        brushText: "Пензель і текст",
+        color: "Колір",
+        size: "Розмір",
+        textValue: "Текст",
+        hintTextTool: "Текст: клік — поставити. Вибір: клік по тексту — рухати.",
+
+        transform: "Трансформація",
+        rotL: "Повернути -90°",
+        rotR: "Повернути +90°",
+        flipH: "Віддзеркалити H",
+        flipV: "Віддзеркалити V",
+        hintTransform: "Трансформація впливає на базове зображення та анотації.",
+
+        history: "Історія",
+        undo: "Скасувати",
+        redo: "Повернути",
+
+        back: "Назад",
+        export: "Експорт PNG",
+        reset: "Скинути",
+
+        edit: "Редагувати",
+        preview: "Перегляд",
+        hide: "Сховати",
+        download: "Завантажити",
+        remove: "Видалити",
+        loading: "Завантаження…",
+
+        summaryNone: "",
+        summarySome: "{count} файл(ів), разом {size}.",
+
+        notSupportedPreview: "Перегляд недоступний",
+        previewOnlyHint: "Цей тип файлу тут не переглядається.",
+        aboutText:
+          "Один файл: завантаження + редактор. Без вкладок, без хитрощів зі сховищем. " +
+          "Краще запускати через локальний сервер (python -m http.server)."
+      },
+
+      es:
+      {
+        appTitle: "Cargador",
+        appSub: "Sube, previsualiza y edita imágenes — todo en un archivo.",
+        pillSingle: "Un archivo",
+
+        about: "Acerca de",
+
+        uploadTitle: "Subir archivos",
+        uploadHint: "Haz clic en la zona o arrastra archivos aquí.",
+
+        filesTitle: "Archivos subidos",
+        add: "Añadir",
+        clear: "Borrar",
+        empty: "No hay archivos",
+
+        editorTitle: "Editor",
+
+        tools: "Herramientas",
+        move: "Mover",
+        draw: "Dibujar",
+        highlight: "Resaltar",
+        text: "Texto",
+        crop: "Recortar",
+        select: "Seleccionar",
+
+        brushText: "Pincel y texto",
+        color: "Color",
+        size: "Tamaño",
+        textValue: "Texto",
+        hintTextTool: "Texto: clic para colocar. Seleccionar: clic en texto para mover.",
+
+        transform: "Transformar",
+        rotL: "Girar -90°",
+        rotR: "Girar +90°",
+        flipH: "Voltear H",
+        flipV: "Voltear V",
+        hintTransform: "La transformación afecta imagen y anotaciones.",
+
+        history: "Historial",
+        undo: "Deshacer",
+        redo: "Rehacer",
+
+        back: "Atrás",
+        export: "Exportar PNG",
+        reset: "Restablecer",
+
+        edit: "Editar",
+        preview: "Vista previa",
+        hide: "Ocultar",
+        download: "Descargar",
+        remove: "Eliminar",
+        loading: "Cargando…",
+
+        summaryNone: "",
+        summarySome: "{count} archivo(s), {size} total.",
+
+        notSupportedPreview: "Vista previa no disponible",
+        previewOnlyHint: "Este tipo de archivo no se puede previsualizar aquí.",
+        aboutText:
+          "Un solo archivo: cargador + editor. Sin pestañas, sin trucos de almacenamiento. " +
+          "Mejor con servidor local (python -m http.server)."
+      },
+
+      de:
+      {
+        appTitle: "Uploader",
+        appSub: "Hochladen, Vorschau, Bilder bearbeiten — alles in einer Datei.",
+        pillSingle: "Eine Datei",
+
+        about: "Info",
+
+        uploadTitle: "Dateien hochladen",
+        uploadHint: "Klick auf die Zone oder Dateien hierher ziehen.",
+
+        filesTitle: "Hochgeladene Dateien",
+        add: "Hinzufügen",
+        clear: "Leeren",
+        empty: "Keine Dateien",
+
+        editorTitle: "Editor",
+
+        tools: "Tools",
+        move: "Verschieben",
+        draw: "Zeichnen",
+        highlight: "Marker",
+        text: "Text",
+        crop: "Zuschneiden",
+        select: "Auswählen",
+
+        brushText: "Pinsel & Text",
+        color: "Farbe",
+        size: "Größe",
+        textValue: "Text",
+        hintTextTool: "Text: Klick zum Platzieren. Auswahl: Klick auf Text zum Bewegen.",
+
+        transform: "Transform",
+        rotL: "Drehen -90°",
+        rotR: "Drehen +90°",
+        flipH: "Spiegeln H",
+        flipV: "Spiegeln V",
+        hintTransform: "Transformation betrifft Bild und Annotationen.",
+
+        history: "Verlauf",
+        undo: "Rückgängig",
+        redo: "Wiederholen",
+
+        back: "Zurück",
+        export: "PNG exportieren",
+        reset: "Zurücksetzen",
+
+        edit: "Bearbeiten",
+        preview: "Vorschau",
+        hide: "Ausblenden",
+        download: "Download",
+        remove: "Entfernen",
+        loading: "Lädt…",
+
+        summaryNone: "",
+        summarySome: "{count} Datei(en), {size} insgesamt.",
+
+        notSupportedPreview: "Vorschau nicht verfügbar",
+        previewOnlyHint: "Dieser Dateityp ist hier nicht vorschau-fähig.",
+        aboutText:
+          "Single-file Uploader + Editor. Keine Tabs, keine Storage-Tricks. " +
+          "Am besten über lokalen Server starten (python -m http.server)."
+      },
+
+      pl:
+      {
+        appTitle: "Uploader",
+        appSub: "Wgrywaj, podglądaj, edytuj obrazy — wszystko w jednym pliku.",
+        pillSingle: "Jeden plik",
+
+        about: "O aplikacji",
+
+        uploadTitle: "Prześlij pliki",
+        uploadHint: "Kliknij strefę lub przeciągnij pliki tutaj.",
+
+        filesTitle: "Przesłane pliki",
+        add: "Dodaj",
+        clear: "Wyczyść",
+        empty: "Brak plików",
+
+        editorTitle: "Edytor",
+
+        tools: "Narzędzia",
+        move: "Przesuń",
+        draw: "Rysuj",
+        highlight: "Marker",
+        text: "Tekst",
+        crop: "Kadruj",
+        select: "Zaznacz",
+
+        brushText: "Pędzel i tekst",
+        color: "Kolor",
+        size: "Rozmiar",
+        textValue: "Tekst",
+        hintTextTool: "Tekst: kliknij, aby dodać. Zaznacz: klik w tekst, aby przesunąć.",
+
+        transform: "Transformacje",
+        rotL: "Obróć -90°",
+        rotR: "Obróć +90°",
+        flipH: "Odbij H",
+        flipV: "Odbij V",
+        hintTransform: "Transformacje wpływają na obraz i adnotacje.",
+
+        history: "Historia",
+        undo: "Cofnij",
+        redo: "Ponów",
+
+        back: "Wróć",
+        export: "Eksport PNG",
+        reset: "Reset",
+
+        edit: "Edytuj",
+        preview: "Podgląd",
+        hide: "Ukryj",
+        download: "Pobierz",
+        remove: "Usuń",
+        loading: "Ładowanie…",
+
+        summaryNone: "",
+        summarySome: "{count} plik(ów), razem {size}.",
+
+        notSupportedPreview: "Brak podglądu",
+        previewOnlyHint: "Tego typu pliku nie da się tu podejrzeć.",
+        aboutText:
+          "Jeden plik: uploader + edytor. Bez kart i sztuczek storage. " +
+          "Najlepiej uruchomić przez lokalny serwer (python -m http.server)."
+      },
+
+      bg:
+      {
+        appTitle: "Качвач",
+        appSub: "Качи, преглеждай и редактирай изображения — всичко в един файл.",
+        pillSingle: "Един файл",
+
+        about: "Инфо",
+
+        uploadTitle: "Качи файлове",
+        uploadHint: "Кликни зоната или влачи файлове тук.",
+
+        filesTitle: "Качени файлове",
+        add: "Добави",
+        clear: "Изчисти",
+        empty: "Няма файлове",
+
+        editorTitle: "Редактор",
+
+        tools: "Инструменти",
+        move: "Мести",
+        draw: "Рисувай",
+        highlight: "Маркер",
+        text: "Текст",
+        crop: "Изрежи",
+        select: "Избор",
+
+        brushText: "Четка и текст",
+        color: "Цвят",
+        size: "Размер",
+        textValue: "Текст",
+        hintTextTool: "Текст: клик за поставяне. Избор: клик върху текста за местене.",
+
+        transform: "Трансформации",
+        rotL: "Завърти -90°",
+        rotR: "Завърти +90°",
+        flipH: "Огледално H",
+        flipV: "Огледално V",
+        hintTransform: "Трансформациите важат за изображението и анотациите.",
+
+        history: "История",
+        undo: "Назад",
+        redo: "Напред",
+
+        back: "Назад",
+        export: "Експорт PNG",
+        reset: "Нулирай",
+
+        edit: "Редакция",
+        preview: "Преглед",
+        hide: "Скрий",
+        download: "Изтегли",
+        remove: "Премахни",
+        loading: "Зареждане…",
+
+        summaryNone: "",
+        summarySome: "{count} файл(а), общо {size}.",
+
+        notSupportedPreview: "Няма преглед",
+        previewOnlyHint: "Този тип файл не се преглежда тук.",
+        aboutText:
+          "Един файл: качвач + редактор. Без табове, без storage трикове. " +
+          "Най-добре през локален сървър (python -m http.server)."
+      }
+    };
+
+    let currentLang = localStorage.getItem("ui_lang") || "en";
+
+    function t(key)
+    {
+      const pack = I18N[currentLang] || I18N.en;
+      return pack[key] ?? I18N.en[key] ?? key;
+    }
+
+    function applyI18n()
+    {
+      document.documentElement.lang = currentLang;
+
+      document.querySelectorAll(".langBtn").forEach(btn =>
+      {
+        btn.classList.toggle("active", btn.dataset.lang === currentLang);
+      });
+
+      document.querySelectorAll("[data-i18n]").forEach(el =>
+      {
+        const key = el.getAttribute("data-i18n");
+        el.textContent = t(key);
+      });
+
+      updateFilesSummary();
+      updateToolHint();
+    }
+
+    document.querySelectorAll(".langBtn").forEach(btn =>
+    {
+      btn.addEventListener("click", () =>
+      {
+        currentLang = btn.dataset.lang;
+        localStorage.setItem("ui_lang", currentLang);
+        applyI18n();
+      });
+    });
+
+    /* ========================================================= */
+    /*                         TOAST                             */
+    /* ========================================================= */
+
+    const toastEl = document.getElementById("toast");
+
+    function toast(msg)
+    {
+      toastEl.textContent = msg;
+      toastEl.style.display = "block";
+
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() =>
+      {
+        toastEl.style.display = "none";
+      }, 1600);
+    }
+
+    /* ========================================================= */
+    /*                 UPLOADER: FILE STATE                      */
+    /* ========================================================= */
+
+    const state =
+    {
+      items: [],            // [{ id, file, url }]
+      nextId: 1,
+      openPreviewId: null,
+      activeEditId: null
+    };
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+
+    const btnAdd = document.getElementById("btnAdd");
+    const btnClear = document.getElementById("btnClear");
+
+    const fileListEl = document.getElementById("fileList");
+    const emptyStateEl = document.getElementById("emptyState");
+    const filesSummaryEl = document.getElementById("filesSummary");
+
+    function fmtBytes(bytes)
+    {
+      const units = ["B","KB","MB","GB","TB"];
+      let i = 0;
+      let num = bytes;
+
+      while (num >= 1024 && i < units.length - 1)
+      {
+        num /= 1024;
+        i++;
+      }
+
+      const fixed = (num >= 10 || i === 0) ? 0 : 1;
+      return `${num.toFixed(fixed)} ${units[i]}`;
+    }
+
+    function updateFilesSummary()
+    {
+      if (!state.items.length)
+      {
+        filesSummaryEl.textContent = t("summaryNone") || "";
+        return;
+      }
+
+      const total = state.items.reduce((acc, it) => acc + (it.file?.size || 0), 0);
+
+      filesSummaryEl.textContent = (t("summarySome") || "{count} file(s), {size} total.")
+        .replace("{count}", String(state.items.length))
+        .replace("{size}", fmtBytes(total));
+    }
+
+    function addFiles(fileList)
+    {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      for (const file of files)
+      {
+        const url = URL.createObjectURL(file);
+
+        state.items.push(
+        {
+          id: state.nextId++,
+          file,
+          url
+        });
+      }
+
+      renderFileList();
+      updateFilesSummary();
+    }
+
+    // click open picker
+    dropzone.addEventListener("click", () => fileInput.click());
+    btnAdd.addEventListener("click", () => fileInput.click());
+
+    fileInput.addEventListener("change", (e) =>
+    {
+      addFiles(e.target.files);
+      fileInput.value = "";
+    });
+
+    // drag/drop
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+
+    ["dragenter","dragover","dragleave","drop"].forEach(evt =>
+    {
+      dropzone.addEventListener(evt, stop);
+    });
+
+    dropzone.addEventListener("dragenter", () => dropzone.classList.add("dragover"));
+    dropzone.addEventListener("dragover", () => dropzone.classList.add("dragover"));
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+
+    dropzone.addEventListener("drop", (e) =>
+    {
+      dropzone.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    });
+
+    // clear all
+    btnClear.addEventListener("click", () =>
+    {
+      for (const it of state.items)
+      {
+        try { URL.revokeObjectURL(it.url); } catch {}
+      }
+
+      state.items = [];
+      state.openPreviewId = null;
+      state.activeEditId = null;
+
+      renderFileList();
+      updateFilesSummary();
+    });
+
+    /* ========================================================= */
+    /*                      PREVIEW BUILDER                      */
+    /* ========================================================= */
+
+    async function buildPreviewNode(file, url)
+    {
+      const type = file.type || "";
+      const name = (file.name || "").toLowerCase();
+
+      const box = document.createElement("div");
+      box.className = "previewBox";
+
+      // image
+      if (type.startsWith("image/"))
+      {
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = file.name;
+        box.appendChild(img);
+        return box;
+      }
+
+      // audio
+      if (type.startsWith("audio/"))
+      {
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.src = url;
+        box.appendChild(audio);
+        return box;
+      }
+
+      // video
+      if (type.startsWith("video/"))
+      {
+        const video = document.createElement("video");
+        video.controls = true;
+        video.src = url;
+        video.playsInline = true;
+        box.appendChild(video);
+        return box;
+      }
+
+      // pdf
+      if (type === "application/pdf" || name.endsWith(".pdf"))
+      {
+        const iframe = document.createElement("iframe");
+        iframe.src = url;
+        box.appendChild(iframe);
+        return box;
+      }
+
+      // text-ish
+      const textLike =
+        type.startsWith("text/") ||
+        ["application/json","application/xml"].includes(type) ||
+        name.endsWith(".md") || name.endsWith(".txt") || name.endsWith(".csv") ||
+        name.endsWith(".log") || name.endsWith(".json") || name.endsWith(".xml");
+
+      if (textLike)
+      {
+        const pre = document.createElement("pre");
+
+        try
+        {
+          const txt = await file.text();
+          pre.textContent = txt.length > 200_000 ? (txt.slice(0, 200_000) + "\n\n…") : txt;
+        }
+        catch
+        {
+          pre.textContent = t("notSupportedPreview");
+        }
+
+        box.appendChild(pre);
+        return box;
+      }
+
+      // fallback
+      const msg = document.createElement("div");
+      msg.style.color = "rgba(255,255,255,0.85)";
+      msg.style.fontSize = "13px";
+      msg.style.lineHeight = "1.4";
+
+      msg.innerHTML =
+        `<div style="font-weight:1000; margin-bottom:6px;">${t("notSupportedPreview")}</div>
+         <div style="opacity:0.85;">${t("previewOnlyHint")}</div>`;
+
+      box.appendChild(msg);
+      return box;
+    }
+
+    /* ========================================================= */
+    /*                      FILE LIST RENDER                     */
+    /* ========================================================= */
+
+    function renderFileList()
+    {
+      fileListEl.innerHTML = "";
+
+      if (!state.items.length)
+      {
+        emptyStateEl.classList.remove("hidden");
+        fileListEl.appendChild(emptyStateEl);
+        return;
+      }
+
+      emptyStateEl.classList.add("hidden");
+
+      for (const it of state.items)
+      {
+        const file = it.file;
+
+        const row = document.createElement("div");
+        row.className = "fileRow";
+
+        // left
+        const left = document.createElement("div");
+        left.className = "fileLeft";
+
+        const name = document.createElement("div");
+        name.className = "fileName";
+        name.textContent = file.name;
+
+        const meta = document.createElement("div");
+        meta.className = "fileMeta";
+        meta.innerHTML =
+          `<span>${file.type || "unknown type"}</span>
+           <span>${fmtBytes(file.size)}</span>
+           <span>${new Date(file.lastModified).toLocaleString()}</span>`;
+
+        const previewArea = document.createElement("div");
+        previewArea.className = "previewArea";
+        if (state.openPreviewId === it.id) previewArea.classList.add("open");
+
+        const previewWrap = document.createElement("div");
+        previewWrap.className = "previewBox";
+        previewArea.appendChild(previewWrap);
+
+        left.appendChild(name);
+        left.appendChild(meta);
+        left.appendChild(previewArea);
+
+        // right actions
+        const actions = document.createElement("div");
+        actions.className = "fileActions";
+
+        // Edit button (only images)
+        const btnEdit = document.createElement("button");
+        btnEdit.className = "btn btnTiny";
+        btnEdit.innerHTML =
+          `<span class="btnIcon" aria-hidden="true">
+             <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+               <path d="M12 20h9" stroke="white" stroke-width="2" stroke-linecap="round"/>
+               <path d="M16.5 3.5l4 4L8 20H4v-4L16.5 3.5Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+             </svg>
+           </span>
+           <span>${t("edit")}</span>`;
+
+        btnEdit.addEventListener("click", () =>
+        {
+          if (!file.type.startsWith("image/"))
+          {
+            toast("Edit: images only.");
+            return;
+          }
+
+          openEditorForItem(it.id);
+        });
+
+        // Preview button
+        const btnPreview = document.createElement("button");
+        btnPreview.className = "btn btnTiny";
+        btnPreview.innerHTML =
+          `<span class="btnIcon" aria-hidden="true">
+             <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+               <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" stroke="white" stroke-width="2"/>
+               <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="white" stroke-width="2"/>
+             </svg>
+           </span>
+           <span>${state.openPreviewId === it.id ? t("hide") : t("preview")}</span>`;
+
+        btnPreview.addEventListener("click", async () =>
+        {
+          const isOpen = state.openPreviewId === it.id;
+
+          // close current
+          state.openPreviewId = isOpen ? null : it.id;
+
+          // rerender to ensure only one open
+          renderFileList();
+          updateFilesSummary();
+
+          // if opening, build node
+          if (!isOpen)
+          {
+            // locate the row again
+            const newly = Array.from(document.querySelectorAll(".fileRow"))[state.items.findIndex(x => x.id === it.id)];
+            if (!newly) return;
+
+            const previewAreaNow = newly.querySelector(".previewArea");
+            const boxNow = previewAreaNow.querySelector(".previewBox");
+
+            // show loading
+            boxNow.textContent = t("loading");
+
+            const node = await buildPreviewNode(file, it.url);
+
+            // replace
+            previewAreaNow.innerHTML = "";
+            previewAreaNow.appendChild(node);
+            previewAreaNow.classList.add("open");
+          }
+        });
+
+        // Download button
+        const btnDownload = document.createElement("button");
+        btnDownload.className = "btn btnTiny";
+        btnDownload.innerHTML =
+          `<span class="btnIcon" aria-hidden="true">
+             <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+               <path d="M12 3v12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+               <path d="M8 11l4 4 4-4" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+               <path d="M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="white" stroke-width="2" stroke-linecap="round"/>
+             </svg>
+           </span>
+           <span>${t("download")}</span>`;
+
+        btnDownload.addEventListener("click", () =>
+        {
+          const a = document.createElement("a");
+          a.href = it.url;
+          a.download = file.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+
+        // Remove button
+        const btnRemove = document.createElement("button");
+        btnRemove.className = "btn btnTiny btnDanger";
+        btnRemove.innerHTML =
+          `<span class="btnIcon" aria-hidden="true">
+             <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+               <path d="M6 7h12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+               <path d="M10 11v6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+               <path d="M14 11v6" stroke="white" stroke-width="2" stroke-linecap="round"/>
+               <path d="M9 7l1-2h4l1 2" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+               <path d="M7 7l1 14h8l1-14" stroke="white" stroke-width="2" stroke-linecap="round"/>
+             </svg>
+           </span>
+           <span>${t("remove")}</span>`;
+
+        btnRemove.addEventListener("click", () =>
+        {
+          try { URL.revokeObjectURL(it.url); } catch {}
+
+          state.items = state.items.filter(x => x.id !== it.id);
+
+          if (state.openPreviewId === it.id) state.openPreviewId = null;
+
+          renderFileList();
+          updateFilesSummary();
+        });
+
+        actions.appendChild(btnEdit);
+        actions.appendChild(btnPreview);
+        actions.appendChild(btnDownload);
+        actions.appendChild(btnRemove);
+
+        row.appendChild(left);
+        row.appendChild(actions);
+
+        fileListEl.appendChild(row);
+      }
+    }
+
+    /* ========================================================= */
+    /*                    VIEW SWITCH (UP/ED)                    */
+    /* ========================================================= */
+
+    const viewUploader = document.getElementById("viewUploader");
+    const viewEditor = document.getElementById("viewEditor");
+
+    const btnBack = document.getElementById("btnBack");
+
+    function showUploader()
+    {
+      viewEditor.classList.add("hidden");
+      viewUploader.classList.remove("hidden");
+
+      // stop editor render if running
+      editorStop();
+      state.activeEditId = null;
+    }
+
+    function showEditor()
+    {
+      viewUploader.classList.add("hidden");
+      viewEditor.classList.remove("hidden");
+    }
+
+    btnBack.addEventListener("click", () =>
+    {
+      showUploader();
+    });
+
+    /* ========================================================= */
+    /*                   EDITOR: CORE MODEL                      */
+    /* ========================================================= */
+
+    const canvasMain = document.getElementById("canvasMain");
+    const surface = document.getElementById("surface");
+
+    const zoomLabel = document.getElementById("zoomLabel");
+    const cursorLabel = document.getElementById("cursorLabel");
+
+    const editorFileNameEl = document.getElementById("editorFileName");
+
+    // tool buttons
+    const toolMoveBtn = document.getElementById("toolMove");
+    const toolDrawBtn = document.getElementById("toolDraw");
+    const toolHighlightBtn = document.getElementById("toolHighlight");
+    const toolTextBtn = document.getElementById("toolText");
+    const toolCropBtn = document.getElementById("toolCrop");
+    const toolPickBtn = document.getElementById("toolPick");
+
+    const toolHintEl = document.getElementById("toolHint");
+
+    // controls
+    const ctlColor = document.getElementById("ctlColor");
+    const ctlSize = document.getElementById("ctlSize");
+    const ctlText = document.getElementById("ctlText");
+
+    // transform
+    const btnRotL = document.getElementById("btnRotL");
+    const btnRotR = document.getElementById("btnRotR");
+    const btnFlipH = document.getElementById("btnFlipH");
+    const btnFlipV = document.getElementById("btnFlipV");
+
+    // history
+    const btnUndo = document.getElementById("btnUndo");
+    const btnRedo = document.getElementById("btnRedo");
+
+    // export / reset
+    const btnExport = document.getElementById("btnExport");
+    const btnReset = document.getElementById("btnReset");
+
+    // about
+    const btnAbout = document.getElementById("btnAbout");
+
+    btnAbout.addEventListener("click", () =>
+    {
+      toast(t("aboutText"));
+    });
+
+    // editor model (base image + annotation layers)
+    const editor =
+    {
+      // base bitmap canvas
+      baseCanvas: document.createElement("canvas"),
+      baseCtx: null,
+
+      // annotation objects (text, strokes)
+      objects: [],
+
+      // selection
+      selectedId: null,
+
+      // view transform (pan/zoom)
+      view:
+      {
+        zoom: 1,
+        panX: 0,
+        panY: 0
+      },
+
+      // tool state
+      tool: "move", // move, draw, highlight, text, crop, pick
+      isPointerDown: false,
+      isPanning: false,
+      spaceDown: false,
+
+      // pointer
+      pointer:
+      {
+        sx: 0,
+        sy: 0,
+        lastSx: 0,
+        lastSy: 0,
+
+        // world coords in image space
+        x: 0,
+        y: 0,
+        lastX: 0,
+        lastY: 0
+      },
+
+      // crop state
+      crop:
+      {
+        active: false,
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        dragging: false,
+        dragMode: null, // "new", "move", "n","s","e","w","ne","nw","se","sw"
+        startX: 0,
+        startY: 0,
+        startRect: null
+      },
+
+      // drawing state
+      currentStroke: null,
+
+      // history (snapshots)
+      history: [],
+      historyIndex: -1,
+
+      // rendering
+      raf: 0,
+      dirty: true
+    };
+
+    editor.baseCtx = editor.baseCanvas.getContext("2d");
+
+    /* ========================================================= */
+    /*                   EDITOR: UTILITIES                       */
+    /* ========================================================= */
+
+    function clamp(v, min, max)
+    {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function rectNormalize(x, y, w, h)
+    {
+      let nx = x;
+      let ny = y;
+      let nw = w;
+      let nh = h;
+
+      if (nw < 0)
+      {
+        nx += nw;
+        nw = -nw;
+      }
+
+      if (nh < 0)
+      {
+        ny += nh;
+        nh = -nh;
+      }
+
+      return { x: nx, y: ny, w: nw, h: nh };
+    }
+
+    function setTool(toolName)
+    {
+      editor.tool = toolName;
+
+      toolMoveBtn.classList.toggle("active", toolName === "move");
+      toolDrawBtn.classList.toggle("active", toolName === "draw");
+      toolHighlightBtn.classList.toggle("active", toolName === "highlight");
+      toolTextBtn.classList.toggle("active", toolName === "text");
+      toolCropBtn.classList.toggle("active", toolName === "crop");
+      toolPickBtn.classList.toggle("active", toolName === "pick");
+
+      // crop mode toggling
+      editor.crop.active = (toolName === "crop");
+      if (!editor.crop.active)
+      {
+        editor.crop.dragging = false;
+        editor.crop.dragMode = null;
+      }
+
+      // selection in pick mode only
+      if (toolName !== "pick")
+      {
+        editor.selectedId = null;
+      }
+
+      updateToolHint();
+      markDirty();
+    }
+
+    function updateToolHint()
+    {
+      const hints =
+      {
+        move: `Move: drag to pan. Wheel to zoom. ${" "}Space = pan.`,
+        draw: "Draw: hold and drag to draw (solid).",
+        highlight: "Highlight: hold and drag (semi-transparent marker).",
+        text: "Text: click to place text at cursor.",
+        crop: "Crop: drag to select. Drag edges/corners to adjust. Double-click to apply.",
+        pick: "Select: click text to move/drag. Delete to remove selected."
+      };
+
+      toolHintEl.textContent = hints[editor.tool] || hints.move;
+    }
+
+    function markDirty()
+    {
+      editor.dirty = true;
+    }
+
+    function fitToSurface()
+    {
+      const imgW = editor.baseCanvas.width || 1;
+      const imgH = editor.baseCanvas.height || 1;
+
+      const surfW = surface.clientWidth;
+      const surfH = surface.clientHeight;
+
+      const pad = 40;
+
+      const maxW = Math.max(120, surfW - pad);
+      const maxH = Math.max(120, surfH - pad);
+
+      const z = Math.min(maxW / imgW, maxH / imgH, 1);
+
+      editor.view.zoom = z;
+
+      // center
+      editor.view.panX = (surfW - imgW * z) / 2;
+      editor.view.panY = (surfH - imgH * z) / 2;
+
+      updateZoomLabel();
+      resizeMainCanvas();
+      markDirty();
+    }
+
+    function updateZoomLabel()
+    {
+      zoomLabel.textContent = `${Math.round(editor.view.zoom * 100)}%`;
+    }
+
+    function resizeMainCanvas()
+    {
+      const dpr = window.devicePixelRatio || 1;
+
+      const w = surface.clientWidth;
+      const h = surface.clientHeight;
+
+      canvasMain.width = Math.max(2, Math.floor(w * dpr));
+      canvasMain.height = Math.max(2, Math.floor(h * dpr));
+
+      canvasMain.style.width = `${w}px`;
+      canvasMain.style.height = `${h}px`;
+
+      const ctx = canvasMain.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function screenToWorld(sx, sy)
+    {
+      const x = (sx - editor.view.panX) / editor.view.zoom;
+      const y = (sy - editor.view.panY) / editor.view.zoom;
+      return { x, y };
+    }
+
+    function worldToScreen(x, y)
+    {
+      const sx = x * editor.view.zoom + editor.view.panX;
+      const sy = y * editor.view.zoom + editor.view.panY;
+      return { sx, sy };
+    }
+
+    function inBoundsWorld(x, y)
+    {
+      return x >= 0 && y >= 0 && x <= editor.baseCanvas.width && y <= editor.baseCanvas.height;
+    }
+
+    /* ========================================================= */
+    /*              EDITOR: OBJECTS (TEXT, STROKES)              */
+    /* ========================================================= */
+
+    function newId()
+    {
+      return crypto.randomUUID();
+    }
+
+    function addTextObject(x, y, text, color, size)
+    {
+      const obj =
+      {
+        id: newId(),
+        type: "text",
+        x,
+        y,
+        text: text || "Text",
+        color: color || "#ffffff",
+        size: Math.max(10, size || 24),
+        font: "700 28px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial",
+        align: "left"
+      };
+
+      editor.objects.push(obj);
+      editor.selectedId = obj.id;
+
+      pushHistory();
+      markDirty();
+    }
+
+    function addStrokeObject(kind, points, color, size)
+    {
+      const obj =
+      {
+        id: newId(),
+        type: "stroke",
+        kind: kind, // draw or highlight
+        points: points.slice(),
+        color,
+        size: Math.max(1, size),
+        alpha: kind === "highlight" ? 0.28 : 1.0
+      };
+
+      editor.objects.push(obj);
+      pushHistory();
+      markDirty();
+    }
+
+    function hitTestText(worldX, worldY)
+    {
+      // simple bounding box based on measureText
+      // note: font size is stored; we approximate height ~ size
+      const ctx = canvasMain.getContext("2d");
+
+      for (let i = editor.objects.length - 1; i >= 0; i--)
+      {
+        const o = editor.objects[i];
+        if (o.type !== "text") continue;
+
+        ctx.save();
+        ctx.font = `900 ${o.size}px ${editorFontFamily()}`;
+        const metrics = ctx.measureText(o.text);
+        const w = metrics.width;
+        const h = o.size * 1.2;
+
+        const rx = o.x;
+        const ry = o.y;
+
+        ctx.restore();
+
+        if (worldX >= rx && worldX <= rx + w && worldY >= ry && worldY <= ry + h)
+        {
+          return o.id;
+        }
+      }
+
+      return null;
+    }
+
+    function editorFontFamily()
+    {
+      return "ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    }
+
+    function removeSelected()
+    {
+      if (!editor.selectedId) return;
+
+      const before = editor.objects.length;
+      editor.objects = editor.objects.filter(o => o.id !== editor.selectedId);
+
+      if (editor.objects.length !== before)
+      {
+        editor.selectedId = null;
+        pushHistory();
+        markDirty();
+      }
+    }
+
+    /* ========================================================= */
+    /*                EDITOR: HISTORY SNAPSHOTS                  */
+    /* ========================================================= */
+
+    function snapshot()
+    {
+      // Snapshot contains:
+      // - base image bitmap as ImageData (heavy but reliable)
+      // - objects deep copy
+      // - view (not essential, but nice)
+      const baseCtx = editor.baseCtx;
+
+      const imgData = baseCtx.getImageData(0, 0, editor.baseCanvas.width, editor.baseCanvas.height);
+
+      const objectsCopy = JSON.parse(JSON.stringify(editor.objects));
+
+      const snap =
+      {
+        imgData,
+        objects: objectsCopy
+      };
+
+      return snap;
+    }
+
+    function restoreSnapshot(snap)
+    {
+      editor.baseCanvas.width = snap.imgData.width;
+      editor.baseCanvas.height = snap.imgData.height;
+
+      editor.baseCtx.putImageData(snap.imgData, 0, 0);
+
+      editor.objects = JSON.parse(JSON.stringify(snap.objects || []));
+
+      editor.selectedId = null;
+
+      fitToSurface();
+      markDirty();
+    }
+
+    function pushHistory()
+    {
+      // cut redo stack
+      editor.history = editor.history.slice(0, editor.historyIndex + 1);
+
+      editor.history.push(snapshot());
+      editor.historyIndex = editor.history.length - 1;
+
+      updateUndoRedoButtons();
+    }
+
+    function undo()
+    {
+      if (editor.historyIndex <= 0) return;
+
+      editor.historyIndex -= 1;
+      restoreSnapshot(editor.history[editor.historyIndex]);
+
+      updateUndoRedoButtons();
+      toast(t("undo"));
+    }
+
+    function redo()
+    {
+      if (editor.historyIndex >= editor.history.length - 1) return;
+
+      editor.historyIndex += 1;
+      restoreSnapshot(editor.history[editor.historyIndex]);
+
+      updateUndoRedoButtons();
+      toast(t("redo"));
+    }
+
+    function updateUndoRedoButtons()
+    {
+      btnUndo.disabled = editor.historyIndex <= 0;
+      btnRedo.disabled = editor.historyIndex >= editor.history.length - 1;
+
+      btnUndo.style.opacity = btnUndo.disabled ? 0.5 : 1;
+      btnRedo.style.opacity = btnRedo.disabled ? 0.5 : 1;
+    }
+
+    /* ========================================================= */
+    /*                  EDITOR: TRANSFORMS                       */
+    /* ========================================================= */
+
+    function rotateBase(deg)
+    {
+      const src = editor.baseCanvas;
+      const tmp = document.createElement("canvas");
+      const tctx = tmp.getContext("2d");
+
+      const radians = deg * Math.PI / 180;
+
+      const swap = Math.abs(deg) === 90 || Math.abs(deg) === 270;
+
+      tmp.width = swap ? src.height : src.width;
+      tmp.height = swap ? src.width : src.height;
+
+      tctx.translate(tmp.width / 2, tmp.height / 2);
+      tctx.rotate(radians);
+      tctx.drawImage(src, -src.width / 2, -src.height / 2);
+
+      // replace base
+      editor.baseCanvas.width = tmp.width;
+      editor.baseCanvas.height = tmp.height;
+      editor.baseCtx.drawImage(tmp, 0, 0);
+
+      // rotate objects around center
+      const cxOld = src.width / 2;
+      const cyOld = src.height / 2;
+
+      const cxNew = tmp.width / 2;
+      const cyNew = tmp.height / 2;
+
+      for (const o of editor.objects)
+      {
+        if (o.type === "stroke")
+        {
+          o.points = o.points.map(p =>
+          {
+            const dx = p.x - cxOld;
+            const dy = p.y - cyOld;
+
+            const rx = dx * Math.cos(radians) - dy * Math.sin(radians);
+            const ry = dx * Math.sin(radians) + dy * Math.cos(radians);
+
+            return { x: rx + cxNew, y: ry + cyNew };
+          });
+        }
+
+        if (o.type === "text")
+        {
+          const dx = o.x - cxOld;
+          const dy = o.y - cyOld;
+
+          const rx = dx * Math.cos(radians) - dy * Math.sin(radians);
+          const ry = dx * Math.sin(radians) + dy * Math.cos(radians);
+
+          o.x = rx + cxNew;
+          o.y = ry + cyNew;
+        }
+      }
+
+      pushHistory();
+      fitToSurface();
+      markDirty();
+    }
+
+    function flipBase(axis)
+    {
+      const src = editor.baseCanvas;
+      const tmp = document.createElement("canvas");
+      tmp.width = src.width;
+      tmp.height = src.height;
+
+      const tctx = tmp.getContext("2d");
+
+      tctx.save();
+
+      if (axis === "h")
+      {
+        tctx.translate(tmp.width, 0);
+        tctx.scale(-1, 1);
+      }
+      else
+      {
+        tctx.translate(0, tmp.height);
+        tctx.scale(1, -1);
+      }
+
+      tctx.drawImage(src, 0, 0);
+      tctx.restore();
+
+      editor.baseCtx.clearRect(0,0,src.width,src.height);
+      editor.baseCtx.drawImage(tmp, 0, 0);
+
+      // flip objects
+      for (const o of editor.objects)
+      {
+        if (o.type === "stroke")
+        {
+          o.points = o.points.map(p =>
+          {
+            if (axis === "h") return { x: (src.width - p.x), y: p.y };
+            return { x: p.x, y: (src.height - p.y) };
+          });
+        }
+
+        if (o.type === "text")
+        {
+          if (axis === "h") o.x = (src.width - o.x);
+          else o.y = (src.height - o.y);
+        }
+      }
+
+      pushHistory();
+      markDirty();
+    }
+
+    function applyCropRect(rect)
+    {
+      const r = rectNormalize(rect.x, rect.y, rect.w, rect.h);
+
+      // clamp
+      const x = clamp(r.x, 0, editor.baseCanvas.width);
+      const y = clamp(r.y, 0, editor.baseCanvas.height);
+      const w = clamp(r.w, 1, editor.baseCanvas.width - x);
+      const h = clamp(r.h, 1, editor.baseCanvas.height - y);
+
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.round(w);
+      tmp.height = Math.round(h);
+
+      const tctx = tmp.getContext("2d");
+      tctx.drawImage(editor.baseCanvas, x, y, w, h, 0, 0, tmp.width, tmp.height);
+
+      editor.baseCanvas.width = tmp.width;
+      editor.baseCanvas.height = tmp.height;
+      editor.baseCtx.drawImage(tmp, 0, 0);
+
+      // shift objects
+      for (const o of editor.objects)
+      {
+        if (o.type === "stroke")
+        {
+          o.points = o.points
+            .map(p => ({ x: p.x - x, y: p.y - y }))
+            .filter(p => p.x >= -5 && p.y >= -5 && p.x <= tmp.width + 5 && p.y <= tmp.height + 5);
+        }
+
+        if (o.type === "text")
+        {
+          o.x = o.x - x;
+          o.y = o.y - y;
+        }
+      }
+
+      // remove empty strokes
+      editor.objects = editor.objects.filter(o =>
+      {
+        if (o.type !== "stroke") return true;
+        return o.points.length >= 2;
+      });
+
+      editor.crop.active = false;
+      editor.crop.dragging = false;
+      editor.crop.dragMode = null;
+
+      pushHistory();
+      fitToSurface();
+      markDirty();
+
+      toast("Cropped");
+    }
+
+    /* ========================================================= */
+    /*                      EDITOR: EXPORT                       */
+    /* ========================================================= */
+
+    function exportPNG()
+    {
+      const out = document.createElement("canvas");
+      out.width = editor.baseCanvas.width;
+      out.height = editor.baseCanvas.height;
+
+      const octx = out.getContext("2d");
+
+      // base
+      octx.drawImage(editor.baseCanvas, 0, 0);
+
+      // annotations
+      renderObjects(octx, 1, 0, 0);
+
+      const dataUrl = out.toDataURL("image/png");
+
+      const a = document.createElement("a");
+      const it = state.items.find(x => x.id === state.activeEditId);
+
+      const baseName = it?.file?.name ? it.file.name.replace(/\.[^.]+$/, "") : "image";
+      a.download = `${baseName}_edited.png`;
+      a.href = dataUrl;
+
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      toast("Exported");
+    }
+
+    /* ========================================================= */
+    /*                EDITOR: RENDERING PIPELINE                 */
+    /* ========================================================= */
+
+    function renderChecker(ctx, w, h)
+    {
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = "#ffffff";
+
+      const size = 22;
+
+      for (let y = 0; y < h; y += size)
+      {
+        for (let x = 0; x < w; x += size)
+        {
+          if (((x + y) / size) % 2 === 0)
+          {
+            ctx.fillRect(x, y, size, size);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function renderObjects(ctx, zoom, panX, panY)
+    {
+      // strokes
+      for (const o of editor.objects)
+      {
+        if (o.type === "stroke")
+        {
+          if (o.points.length < 2) continue;
+
+          ctx.save();
+
+          ctx.globalAlpha = o.alpha ?? 1.0;
+          ctx.strokeStyle = o.color;
+          ctx.lineWidth = o.size;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          ctx.beginPath();
+          ctx.moveTo(o.points[0].x, o.points[0].y);
+
+          for (let i = 1; i < o.points.length; i++)
+          {
+            ctx.lineTo(o.points[i].x, o.points[i].y);
+          }
+
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // text
+      for (const o of editor.objects)
+      {
+        if (o.type === "text")
+        {
+          ctx.save();
+
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = o.color;
+
+          ctx.font = `900 ${o.size}px ${editorFontFamily()}`;
+          ctx.textBaseline = "top";
+          ctx.fillText(o.text, o.x, o.y);
+
+          // selection bbox (only in main render, not export)
+          if (ctx === canvasMain.getContext("2d") && editor.selectedId === o.id)
+          {
+            const metrics = ctx.measureText(o.text);
+            const w = metrics.width;
+            const h = o.size * 1.2;
+
+            ctx.save();
+            ctx.strokeStyle = "rgba(85,205,255,0.95)";
+            ctx.lineWidth = 2 / zoom;
+            ctx.setLineDash([10/zoom, 7/zoom]);
+            ctx.strokeRect(o.x, o.y, w, h);
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+      }
+    }
+
+    function renderCropOverlay(ctx, zoom, panX, panY)
+    {
+      if (!editor.crop.active) return;
+
+      const r = rectNormalize(editor.crop.x, editor.crop.y, editor.crop.w, editor.crop.h);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 2 / zoom;
+      ctx.setLineDash([12/zoom, 8/zoom]);
+
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+      // darken outside
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.beginPath();
+      ctx.rect(0, 0, editor.baseCanvas.width, editor.baseCanvas.height);
+      ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.fill("evenodd");
+
+      // handles
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+
+      const handle = (hx, hy) =>
+      {
+        const s = 8 / zoom;
+        ctx.fillRect(hx - s/2, hy - s/2, s, s);
+      };
+
+      const x1 = r.x;
+      const y1 = r.y;
+      const x2 = r.x + r.w;
+      const y2 = r.y + r.h;
+
+      handle(x1,y1);
+      handle(x2,y1);
+      handle(x1,y2);
+      handle(x2,y2);
+
+      handle((x1+x2)/2, y1);
+      handle((x1+x2)/2, y2);
+      handle(x1, (y1+y2)/2);
+      handle(x2, (y1+y2)/2);
+
+      ctx.restore();
+    }
+
+    function render()
+    {
+      editor.raf = requestAnimationFrame(render);
+
+      if (!editor.dirty) return;
+
+      editor.dirty = false;
+
+      const ctx = canvasMain.getContext("2d");
+
+      const w = surface.clientWidth;
+      const h = surface.clientHeight;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // background checker
+      renderChecker(ctx, w, h);
+
+      // draw base & objects with view transform
+      ctx.save();
+
+      ctx.translate(editor.view.panX, editor.view.panY);
+      ctx.scale(editor.view.zoom, editor.view.zoom);
+
+      ctx.drawImage(editor.baseCanvas, 0, 0);
+
+      renderObjects(ctx, editor.view.zoom, editor.view.panX, editor.view.panY);
+
+      renderCropOverlay(ctx, editor.view.zoom, editor.view.panX, editor.view.panY);
+
+      ctx.restore();
+    }
+
+    function editorStart()
+    {
+      cancelAnimationFrame(editor.raf);
+      editor.dirty = true;
+      editor.raf = requestAnimationFrame(render);
+    }
+
+    function editorStop()
+    {
+      cancelAnimationFrame(editor.raf);
+      editor.raf = 0;
+    }
+
+    /* ========================================================= */
+    /*               EDITOR: POINTER INTERACTIONS                */
+    /* ========================================================= */
+
+    function setCursorLabel(x, y)
+    {
+      cursorLabel.textContent = `x:${Math.round(x)} y:${Math.round(y)}`;
+    }
+
+    function pointerDown(e)
+    {
+      editor.isPointerDown = true;
+
+      const rect = surface.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      editor.pointer.sx = sx;
+      editor.pointer.sy = sy;
+      editor.pointer.lastSx = sx;
+      editor.pointer.lastSy = sy;
+
+      const wpt = screenToWorld(sx, sy);
+
+      editor.pointer.x = wpt.x;
+      editor.pointer.y = wpt.y;
+      editor.pointer.lastX = wpt.x;
+      editor.pointer.lastY = wpt.y;
+
+      setCursorLabel(wpt.x, wpt.y);
+
+      // pan by space always
+      if (editor.spaceDown)
+      {
+        editor.isPanning = true;
+        return;
+      }
+
+      // tool logic
+      if (editor.tool === "move")
+      {
+        editor.isPanning = true;
+        return;
+      }
+
+      if (editor.tool === "draw" || editor.tool === "highlight")
+      {
+        // start stroke
+        editor.currentStroke =
+        {
+          kind: editor.tool,
+          points: [{ x: wpt.x, y: wpt.y }],
+          color: ctlColor.value,
+          size: Number(ctlSize.value || 10)
+        };
+
+        markDirty();
+        return;
+      }
+
+      if (editor.tool === "text")
+      {
+        const text = (ctlText.value || "").trim();
+        if (!text)
+        {
+          toast("Enter text first.");
+          return;
+        }
+
+        addTextObject(wpt.x, wpt.y, text, ctlColor.value, Math.max(12, Number(ctlSize.value || 18) * 2));
+        markDirty();
+        return;
+      }
+
+      if (editor.tool === "crop")
+      {
+        // start new crop rect
+        editor.crop.dragging = true;
+        editor.crop.dragMode = "new";
+        editor.crop.startX = wpt.x;
+        editor.crop.startY = wpt.y;
+
+        editor.crop.x = wpt.x;
+        editor.crop.y = wpt.y;
+        editor.crop.w = 0;
+        editor.crop.h = 0;
+
+        markDirty();
+        return;
+      }
+
+      if (editor.tool === "pick")
+      {
+        // select text if hit
+        const id = hitTestText(wpt.x, wpt.y);
+        editor.selectedId = id;
+        markDirty();
+
+        // if selected, allow dragging it
+        if (id)
+        {
+          editor.isPanning = false; // it's not panning
+        }
+
+        return;
+      }
+    }
+
+    function pointerMove(e)
+    {
+      const rect = surface.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      const wpt = screenToWorld(sx, sy);
+
+      setCursorLabel(wpt.x, wpt.y);
+
+      // move deltas
+      const dsx = sx - editor.pointer.lastSx;
+      const dsy = sy - editor.pointer.lastSy;
+
+      const dx = wpt.x - editor.pointer.lastX;
+      const dy = wpt.y - editor.pointer.lastY;
+
+      editor.pointer.lastSx = sx;
+      editor.pointer.lastSy = sy;
+      editor.pointer.lastX = wpt.x;
+      editor.pointer.lastY = wpt.y;
+
+      if (!editor.isPointerDown)
+      {
+        return;
+      }
+
+      // panning
+      if (editor.isPanning)
+      {
+        editor.view.panX += dsx;
+        editor.view.panY += dsy;
+        markDirty();
+        return;
+      }
+
+      // draw/highlight stroke
+      if ((editor.tool === "draw" || editor.tool === "highlight") && editor.currentStroke)
+      {
+        // add points, but keep them not too dense (reduce lag)
+        const last = editor.currentStroke.points[editor.currentStroke.points.length - 1];
+
+        const dist = Math.hypot(wpt.x - last.x, wpt.y - last.y);
+
+        if (dist >= 1.2)
+        {
+          editor.currentStroke.points.push({ x: wpt.x, y: wpt.y });
+          markDirty();
+        }
+
+        return;
+      }
+
+      // crop
+      if (editor.tool === "crop" && editor.crop.dragging && editor.crop.dragMode === "new")
+      {
+        editor.crop.w = wpt.x - editor.crop.startX;
+        editor.crop.h = wpt.y - editor.crop.startY;
+        markDirty();
+        return;
+      }
+
+      // move selected text
+      if (editor.tool === "pick" && editor.selectedId)
+      {
+        const o = editor.objects.find(x => x.id === editor.selectedId);
+        if (o && o.type === "text")
+        {
+          o.x += dx;
+          o.y += dy;
+          markDirty();
+        }
+      }
+    }
+
+    function pointerUp()
+    {
+      editor.isPointerDown = false;
+
+      if (editor.isPanning)
+      {
+        editor.isPanning = false;
+      }
+
+      // finalize stroke
+      if (editor.currentStroke)
+      {
+        const s = editor.currentStroke;
+
+        // push as object
+        if (s.points.length >= 2)
+        {
+          addStrokeObject(s.kind, s.points, s.color, s.size);
+        }
+
+        editor.currentStroke = null;
+        markDirty();
+      }
+
+      // finalize crop selection (still active, apply on dblclick)
+      if (editor.tool === "crop")
+      {
+        editor.crop.dragging = false;
+        editor.crop.dragMode = null;
+        markDirty();
+      }
+
+      // if we moved selected text, commit in history
+      if (editor.tool === "pick" && editor.selectedId)
+      {
+        pushHistory();
+        updateUndoRedoButtons();
+      }
+    }
+
+    function onWheel(e)
+    {
+      e.preventDefault();
+
+      const rect = surface.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      const before = screenToWorld(sx, sy);
+
+      const zoomFactor = (e.deltaY < 0) ? 1.08 : 0.92;
+      const newZoom = clamp(editor.view.zoom * zoomFactor, 0.08, 12);
+
+      // keep cursor stable
+      editor.view.zoom = newZoom;
+
+      const after = screenToWorld(sx, sy);
+
+      editor.view.panX += (after.x - before.x) * editor.view.zoom;
+      editor.view.panY += (after.y - before.y) * editor.view.zoom;
+
+      updateZoomLabel();
+      markDirty();
+    }
+
+    surface.addEventListener("pointerdown", pointerDown);
+    surface.addEventListener("pointermove", pointerMove);
+    surface.addEventListener("pointerup", pointerUp);
+    surface.addEventListener("pointercancel", pointerUp);
+    surface.addEventListener("wheel", onWheel, { passive: false });
+
+    // double-click to apply crop
+    surface.addEventListener("dblclick", () =>
+    {
+      if (editor.tool === "crop")
+      {
+        const r = rectNormalize(editor.crop.x, editor.crop.y, editor.crop.w, editor.crop.h);
+        if (r.w >= 2 && r.h >= 2)
+        {
+          applyCropRect(r);
+        }
+      }
+    });
+
+    /* ========================================================= */
+    /*                EDITOR: KEYBOARD SHORTCUTS                 */
+    /* ========================================================= */
+
+    window.addEventListener("keydown", (e) =>
+    {
+      // space pan
+      if (e.code === "Space")
+      {
+        editor.spaceDown = true;
+      }
+
+      // delete selected
+      if ((e.key === "Delete" || e.key === "Backspace") && editor.tool === "pick")
+      {
+        removeSelected();
+        markDirty();
+      }
+
+      // undo/redo
+      const ctrl = e.ctrlKey || e.metaKey;
+
+      if (ctrl && e.key.toLowerCase() === "z")
+      {
+        e.preventDefault();
+        undo();
+      }
+
+      if (ctrl && (e.key.toLowerCase() === "y"))
+      {
+        e.preventDefault();
+        redo();
+      }
+    });
+
+    window.addEventListener("keyup", (e) =>
+    {
+      if (e.code === "Space")
+      {
+        editor.spaceDown = false;
+      }
+    });
+
+    /* ========================================================= */
+    /*                EDITOR: TOOL BUTTON EVENTS                 */
+    /* ========================================================= */
+
+    toolMoveBtn.addEventListener("click", () => setTool("move"));
+    toolDrawBtn.addEventListener("click", () => setTool("draw"));
+    toolHighlightBtn.addEventListener("click", () => setTool("highlight"));
+    toolTextBtn.addEventListener("click", () => setTool("text"));
+    toolCropBtn.addEventListener("click", () => setTool("crop"));
+    toolPickBtn.addEventListener("click", () => setTool("pick"));
+
+    btnRotL.addEventListener("click", () => rotateBase(-90));
+    btnRotR.addEventListener("click", () => rotateBase(90));
+
+    btnFlipH.addEventListener("click", () => flipBase("h"));
+    btnFlipV.addEventListener("click", () => flipBase("v"));
+
+    btnUndo.addEventListener("click", undo);
+    btnRedo.addEventListener("click", redo);
+
+    btnExport.addEventListener("click", exportPNG);
+
+    btnReset.addEventListener("click", () =>
+    {
+      // restore from earliest snapshot
+      if (editor.history.length)
+      {
+        restoreSnapshot(editor.history[0]);
+        editor.historyIndex = 0;
+        updateUndoRedoButtons();
+        toast(t("reset"));
+      }
+    });
+
+    /* ========================================================= */
+    /*               EDITOR: OPEN ITEM FOR EDITING               */
+    /* ========================================================= */
+
+    async function openEditorForItem(id)
+    {
+      const it = state.items.find(x => x.id === id);
+      if (!it) return;
+
+      state.activeEditId = id;
+
+      // show editor view
+      showEditor();
+
+      editorFileNameEl.textContent = it.file.name;
+
+      // load image to base canvas
+      await loadImageToBase(it.url);
+
+      // reset objects and history for this edit session
+      editor.objects = [];
+      editor.selectedId = null;
+
+      editor.history = [];
+      editor.historyIndex = -1;
+
+      // initial snapshot
+      pushHistory();
+
+      fitToSurface();
+      setTool("move");
+
+      resizeMainCanvas();
+      editorStart();
+
+      toast("Editor ready");
+    }
+
+    function loadImageToBase(url)
+    {
+      return new Promise((resolve, reject) =>
+      {
+        const img = new Image();
+        img.onload = () =>
+        {
+          editor.baseCanvas.width = img.width;
+          editor.baseCanvas.height = img.height;
+
+          editor.baseCtx.clearRect(0, 0, img.width, img.height);
+          editor.baseCtx.drawImage(img, 0, 0);
+
+          resolve();
+        };
+
+        img.onerror = () => reject(new Error("Image load failed"));
+        img.src = url;
+      });
+    }
+
+    /* ========================================================= */
+    /*                 WINDOW RESIZE HANDLING                    */
+    /* ========================================================= */
+
+    window.addEventListener("resize", () =>
+    {
+      if (!viewEditor.classList.contains("hidden"))
+      {
+        resizeMainCanvas();
+        fitToSurface();
+        markDirty();
+      }
+    });
+
+    /* ========================================================= */
+    /*                      INITIALIZE APP                       */
+    /* ========================================================= */
+
+    applyI18n();
+    renderFileList();
+    updateFilesSummary();
+    resizeMainCanvas();
+    updateUndoRedoButtons();
+
+  </script>
+
+</body>
+</html>
